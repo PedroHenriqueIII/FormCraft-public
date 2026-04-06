@@ -1,0 +1,224 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String       @id @default(cuid())
+  email       String       @unique
+  name        String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  credentials Credential[]
+  forms       Form[]
+}
+
+model Credential {
+  id               String            @id @default(cuid())
+  name             String
+  type             CredentialType
+  payload          String
+  userId           String
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  formIntegrations FormIntegration[]
+  availabilityForms Form[]          @relation("FormAvailabilityCredential")
+
+  @@index([userId])
+  @@index([type])
+}
+
+model FormIntegration {
+  id           String      @id @default(cuid())
+  formId       String
+  credentialId String?
+  config       Json
+  trigger      String      @default("on_submit")
+  active       Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  credential   Credential? @relation(fields: [credentialId], references: [id])
+  form         Form        @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@index([formId])
+  @@index([credentialId])
+}
+
+model Form {
+  id               String             @id @default(cuid())
+  title            String
+  description      String?
+  status           FormStatus         @default(draft)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  publishedAt      DateTime?
+  slug             String?            @unique
+  userId           String?
+  bookingEnabled   Boolean            @default(false)
+  bookingMode      String?
+  dateFieldId      String?
+  timeFieldId      String?
+  datetimeFieldId String?
+  capacityPerSlot Int?
+  availabilityCredentialId String?
+  availabilityTableName   String?
+  availabilityDatetimeColumn String?
+  availability     AvailabilitySlot[]
+  conditionalLogic ConditionalLogic[]
+  user             User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  availabilityCredential Credential? @relation("FormAvailabilityCredential", fields: [availabilityCredentialId], references: [id], onDelete: SetNull)
+  formIntegrations FormIntegration[]
+  pages            FormPage[]
+  responses        FormResponse[]
+  settings         FormSettings?
+  integrations     Integration[]
+
+  @@index([status])
+  @@index([slug])
+  @@index([createdAt])
+  @@index([userId])
+  @@index([availabilityCredentialId])
+}
+
+model FormPage {
+  id          String      @id @default(cuid())
+  title       String
+  description String?
+  order       Int
+  formId      String
+  fields      FormField[]
+  form        Form        @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@index([formId])
+  @@index([order])
+}
+
+model FormField {
+  id             String          @id @default(cuid())
+  type           FieldType
+  label          String
+  placeholder    String?
+  description    String?
+  options        Json?
+  validation     Json?
+  order          Int
+  settings       Json?
+  pageId         String
+  conditionRules ConditionRule[]
+  page           FormPage        @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@index([pageId])
+  @@index([order])
+}
+
+model ConditionalLogic {
+  id       String  @id @default(cuid())
+  name     String?
+  rules    Json
+  operator String  @default("and")
+  action   Json
+  formId   String
+  form     Form    @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@index([formId])
+}
+
+model ConditionRule {
+  id       String    @id @default(cuid())
+  fieldId  String
+  operator String
+  value    Json
+  field    FormField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@index([fieldId])
+}
+
+model FormSettings {
+  id                  String  @id @default(cuid())
+  theme               String  @default("light")
+  primaryColor        String  @default("#6366f1")
+  showProgressBar     Boolean @default(true)
+  allowBackNavigation Boolean @default(true)
+  submitButtonText    String  @default("Submit")
+  successMessage      String  @default("Thank you for your submission!")
+  redirectUrl         String?
+  notificationEmail   String?
+  formId              String  @unique
+  form                Form    @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@index([formId])
+}
+
+model AvailabilitySlot {
+  id        String @id @default(cuid())
+  dayOfWeek Int
+  startTime String
+  endTime   String
+  duration  Int
+  formId    String
+  form      Form   @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@index([formId])
+}
+
+model Integration {
+  id      String          @id @default(cuid())
+  type    IntegrationType
+  enabled Boolean         @default(false)
+  config  Json
+  formId  String
+  form    Form            @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@index([formId])
+}
+
+model FormResponse {
+  id          String   @id @default(cuid())
+  data        Json
+  metadata    Json?
+  submittedAt DateTime @default(now())
+  formId      String
+  form        Form     @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@index([formId])
+  @@index([submittedAt])
+}
+
+enum FormStatus {
+  draft
+  published
+  archived
+}
+
+enum FieldType {
+  shortText
+  longText
+  multipleChoice
+  checkbox
+  dropdown
+  date
+  time
+  file
+  rating
+  signature
+  availability
+  header
+}
+
+enum IntegrationType {
+  googleSheets
+  webhook
+  email
+  postgres
+}
+
+enum CredentialType {
+  postgres
+  google_sheets
+  webhook
+}
